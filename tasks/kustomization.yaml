@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - artifacts-pipeline-secret.yaml
+  - detect-build-type.yaml
+  - maven-verify.yaml
+  - npm-build.yaml
+  - python-test.yaml
+
+# Tasks mount this ConfigMap by name, so keep the name stable.
+configMapGenerator:
+  - name: artifacts-login
+    files:
+      - scripts/artifacts-login.py
+generatorOptions:
+  disableNameSuffixHash: true

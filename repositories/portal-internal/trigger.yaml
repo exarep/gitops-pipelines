@@ -1,0 +1,46 @@
+apiVersion: triggers.tekton.dev/v1
+kind: Trigger
+metadata:
+  name: portal-internal
+spec:
+  serviceAccountName: pipeline
+  interceptors:
+    # 1. Match only this repository, and only events worth building: pushes to
+    #    a branch, and pull requests opened from a branch of this repository
+    #    (never from forks). Normalize push and pull_request into extensions.
+    - name: match-repository
+      ref:
+        name: cel
+      params:
+        - name: filter
+          value: >-
+            body.repository.full_name == 'exarep/portal-internal' &&
+            (header.match('X-GitHub-Event', 'push')
+              ? body.ref.startsWith('refs/heads/') && !body.deleted
+              : body.action in ['opened', 'synchronize', 'reopened'] &&
+                body.pull_request.head.repo.full_name == body.repository.full_name)
+        - name: overlays
+          value:
+            - key: event
+              expression: "header.match('X-GitHub-Event', 'push') ? 'push' : 'pull_request'"
+            - key: revision
+              expression: "header.match('X-GitHub-Event', 'push') ? body.after : body.pull_request.head.sha"
+            - key: git_ref
+              expression: "header.match('X-GitHub-Event', 'push') ? body.ref : body.pull_request.head.ref"
+    # 2. Reject the request unless it is signed with this repository's secret.
+    - name: verify-signature
+      ref:
+        name: github
+        kind: ClusterInterceptor
+        apiVersion: triggers.tekton.dev
+      params:
+        - name: secretRef
+          value:
+            secretName: webhook-portal-internal
+            secretKey: token
+        - name: eventTypes
+          value: ["push", "pull_request"]
+  bindings:
+    - ref: github
+  template:
+    ref: build

@@ -1,0 +1,87 @@
+# The one pipeline every repository runs. Clone, detect the build type, then
+# run only the matching build. The security, image and release stages come
+# next and run after all three build tasks: Tekton skips a task whose when
+# expression is false, but still runs the tasks that come after it, so the
+# later stages read the build output from the shared workspace, not from
+# build-task results.
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: build
+spec:
+  params:
+    - name: git-url
+      description: HTTPS clone URL of the repository
+    - name: revision
+      description: Commit SHA to build
+    - name: git-ref
+      description: Branch ref (push) or head branch (pull request)
+      default: ""
+    - name: event
+      description: push or pull_request. Pull requests build and test only.
+      default: push
+  workspaces:
+    - name: source
+  tasks:
+    - name: clone
+      taskRef:
+        resolver: cluster
+        params:
+          - name: kind
+            value: task
+          - name: name
+            value: git-clone
+          - name: namespace
+            value: openshift-pipelines
+      workspaces:
+        - name: output
+          workspace: source
+      params:
+        - name: URL
+          value: $(params.git-url)
+        - name: REVISION
+          value: $(params.revision)
+        - name: DELETE_EXISTING
+          value: "true"
+
+    - name: detect
+      runAfter:
+        - clone
+      taskRef:
+        name: detect-build-type
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: build-java
+      when:
+        - input: $(tasks.detect.results.build-type)
+          operator: in
+          values: ["java"]
+      taskRef:
+        name: maven-verify
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: build-angular
+      when:
+        - input: $(tasks.detect.results.build-type)
+          operator: in
+          values: ["angular"]
+      taskRef:
+        name: npm-build
+      workspaces:
+        - name: source
+          workspace: source
+
+    - name: build-python
+      when:
+        - input: $(tasks.detect.results.build-type)
+          operator: in
+          values: ["python"]
+      taskRef:
+        name: python-test
+      workspaces:
+        - name: source
+          workspace: source

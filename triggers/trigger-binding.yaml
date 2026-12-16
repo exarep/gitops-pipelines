@@ -1,0 +1,19 @@
+# Maps a verified GitHub event to pipeline parameters. The repository Triggers
+# compute extensions.* with a CEL overlay so push and pull_request events bind
+# the same way.
+apiVersion: triggers.tekton.dev/v1
+kind: TriggerBinding
+metadata:
+  name: github
+spec:
+  params:
+    - name: git-url
+      value: $(body.repository.clone_url)
+    - name: repo-name
+      value: $(body.repository.name)
+    - name: revision
+      value: $(extensions.revision)
+    - name: git-ref
+      value: $(extensions.git_ref)
+    - name: event
+      value: $(extensions.event)

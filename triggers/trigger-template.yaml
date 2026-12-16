@@ -1,0 +1,49 @@
+apiVersion: triggers.tekton.dev/v1
+kind: TriggerTemplate
+metadata:
+  name: build
+spec:
+  params:
+    - name: git-url
+      description: HTTPS clone URL of the repository
+    - name: repo-name
+      description: Repository name, used to name and label the run
+    - name: revision
+      description: Commit SHA to build
+    - name: git-ref
+      description: Branch ref (push) or head branch (pull request)
+    - name: event
+      description: push or pull_request
+  resourcetemplates:
+    - apiVersion: tekton.dev/v1
+      kind: PipelineRun
+      metadata:
+        generateName: $(tt.params.repo-name)-
+        labels:
+          exarep.com/repository: $(tt.params.repo-name)
+          exarep.com/event: $(tt.params.event)
+      spec:
+        pipelineRef:
+          name: build
+        taskRunTemplate:
+          serviceAccountName: pipeline
+        timeouts:
+          pipeline: 1h
+        params:
+          - name: git-url
+            value: $(tt.params.git-url)
+          - name: revision
+            value: $(tt.params.revision)
+          - name: git-ref
+            value: $(tt.params.git-ref)
+          - name: event
+            value: $(tt.params.event)
+        workspaces:
+          - name: source
+            volumeClaimTemplate:
+              spec:
+                accessModes:
+                  - ReadWriteOnce
+                resources:
+                  requests:
+                    storage: 2Gi

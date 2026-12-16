@@ -1,0 +1,49 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: maven-verify
+spec:
+  description: >-
+    Runs mvn verify with dependencies from the Exarep artifact repository.
+    Uses the image's Maven, not ./mvnw, because the wrapper downloads Maven
+    from outside the artifact repository.
+  workspaces:
+    - name: source
+  volumes:
+    - name: home
+      emptyDir: {}
+    - name: scripts
+      configMap:
+        name: artifacts-login
+  stepTemplate:
+    env:
+      - name: HOME
+        value: /home/build
+    volumeMounts:
+      - name: home
+        mountPath: /home/build
+  steps:
+    - name: sign-in
+      image: registry.access.redhat.com/ubi9/python-312:latest
+      command: ["python3", "/scripts/artifacts-login.py"]
+      env:
+        - name: EXAREP_ARTIFACTS_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: artifacts-pipeline
+              key: client-secret
+      volumeMounts:
+        - name: scripts
+          mountPath: /scripts
+    - name: verify
+      image: registry.access.redhat.com/ubi10/openjdk-25:latest
+      workingDir: $(workspaces.source.path)
+      script: |
+        #!/usr/bin/env bash
+        set -euo pipefail
+        # Maven takes its home from Java's user.home, which does not follow
+        # $HOME under OpenShift's random UID, so pass the paths explicitly.
+        mvn -B -ntp \
+          -s "${HOME}/.m2/settings.xml" \
+          -Dmaven.repo.local="${HOME}/.m2/repository" \
+          verify

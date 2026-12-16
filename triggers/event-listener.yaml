@@ -1,0 +1,13 @@
+# The single webhook. Every repository's GitHub webhook points here, and each
+# repository has its own Trigger (repositories/<name>/trigger.yaml) that checks
+# the request against that repository's own webhook secret.
+apiVersion: triggers.tekton.dev/v1
+kind: EventListener
+metadata:
+  name: github
+spec:
+  serviceAccountName: pipeline
+  triggers:
+    # One line per onboarded repository, in alphabetical order.
+    - triggerRef: api-customer
+    - triggerRef: portal-internal

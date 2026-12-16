@@ -1,0 +1,52 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: python-test
+spec:
+  description: >-
+    Installs the project into a virtual environment and runs pytest. Packages
+    come from the Exarep artifact repository.
+  workspaces:
+    - name: source
+  volumes:
+    - name: home
+      emptyDir: {}
+    - name: scripts
+      configMap:
+        name: artifacts-login
+  stepTemplate:
+    env:
+      - name: HOME
+        value: /home/build
+    volumeMounts:
+      - name: home
+        mountPath: /home/build
+  steps:
+    - name: sign-in
+      image: registry.access.redhat.com/ubi9/python-312:latest
+      command: ["python3", "/scripts/artifacts-login.py"]
+      env:
+        - name: EXAREP_ARTIFACTS_CLIENT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: artifacts-pipeline
+              key: client-secret
+      volumeMounts:
+        - name: scripts
+          mountPath: /scripts
+    - name: test
+      image: registry.access.redhat.com/ubi9/python-312:latest
+      workingDir: $(workspaces.source.path)
+      script: |
+        #!/usr/bin/env bash
+        set -euo pipefail
+        python3 -m venv "${HOME}/venv"
+        source "${HOME}/venv/bin/activate"
+        if [ -f requirements.txt ]; then
+          pip install -r requirements.txt
+        fi
+        if [ -f pyproject.toml ]; then
+          pip install .
+        fi
+        pip install pytest
+        python -m pytest

@@ -1,0 +1,16 @@
+# https://pipelines.exarep.com -> EventListener service el-github.
+# The certificate for this host comes from the platform (see README).
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: pipelines
+spec:
+  host: pipelines.exarep.com
+  to:
+    kind: Service
+    name: el-github
+  port:
+    targetPort: http-listener
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
