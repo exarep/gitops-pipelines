@@ -1,0 +1,17 @@
+# Secrets: never commit these. Pipeline secrets come from Vault.
+.env
+*.key
+*.pem
+*.p12
+*.pfx
+*.local.yaml
+kubeconfig
+
+# Kustomize build output
+/build/
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*~
