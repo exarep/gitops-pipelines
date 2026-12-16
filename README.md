@@ -1,8 +1,11 @@
 # gitops-pipelines
 
-The shared Exarep build and test pipelines, built on OpenShift Pipelines (Tekton). Every project sends its commits and merges to one webhook at <https://pipelines.exarep.com>. The pipelines build and test the project, run the security checks, publish the container image to Red Hat Quay, and update `gitops-apps` with the new image. Developers don't maintain any CI/CD of their own.
+The shared Exarep build pipelines and the Konflux tenant configuration. Konflux runs on OpenShift Pipelines (Tekton). Every repository's commits and merges reach Konflux through one Pipelines as Code GitHub App, so developers don't run any CI/CD of their own. Konflux builds and tests each project, checks it against the release policy, publishes the container image to Red Hat Quay, and updates `gitops-apps`.
 
-OpenShift GitOps (Argo CD) deploys this repository. `gitops-platform` installs the OpenShift Pipelines operator, creates the namespace, and defines the Argo CD Application that points at this repository's root `kustomization.yaml`.
+This repository holds two things:
+
+- **Shared Pipelines and Tasks.** Each app repository keeps thin PipelineRuns in its own `.tekton/` folder. Those PipelineRuns load a Pipeline from this repository through the Tekton git resolver, so one change here updates every project that uses that tag.
+- **Tenant configuration.** The Konflux Applications, Components, ImageRepositories, IntegrationTestScenarios, ReleasePlans and ReleasePlanAdmissions for each team. OpenShift GitOps (Argo CD) syncs these from the root `kustomization.yaml`.
 
 ## Validate locally
 
@@ -19,26 +22,43 @@ Run both before every commit. Argo CD applies whatever `kustomize build .` produ
 
 ```
 gitops-pipelines/
-├── tasks/              Reusable Tekton Tasks (build, test, scan, push, update GitOps)
-├── pipelines/          Pipelines that chain the Tasks for each project type
-├── triggers/           EventListener, TriggerBindings and TriggerTemplates behind the webhook
-└── kustomization.yaml  Root that Argo CD syncs
+├── pipelines/          Shared Pipelines, one per project type, loaded by the git resolver
+├── tasks/              Exarep-specific Tasks, for steps the Konflux catalog doesn't cover
+├── tenants/            Konflux tenant configuration, synced by Argo CD
+└── kustomization.yaml  Root that Argo CD syncs (tenants only)
 ```
 
-Each folder has its own `kustomization.yaml`. Add a new resource by putting its file in the folder and listing it under `resources`.
+## Use a shared Pipeline from an app repository
+
+In the app repository's `.tekton/` PipelineRuns, replace the embedded `pipelineSpec` with a git resolver reference. Pin `revision` to a release tag of this repository, not `main`:
+
+```yaml
+pipelineRef:
+  resolver: git
+  params:
+    - name: url
+      value: https://github.com/exarep/gitops-pipelines.git
+    - name: revision
+      value: v0.1.0
+    - name: pathInRepo
+      value: pipelines/maven-build.yaml
+```
 
 ## What lives where
 
-| Repository         | Owns                                                                                               |
-| :---               | :---                                                                                               |
-| `gitops-platform`  | OpenShift Pipelines operator, pipeline namespaces, and the Argo CD Application for this repository |
-| `gitops-pipelines` | Tasks, Pipelines, triggers, the webhook Route, and pipeline service accounts and RBAC              |
-| `gitops-apps`      | Desired state for each environment. The pipelines commit new image references here                 |
+| Repository         | Owns                                                                                                                 |
+| :---               | :---                                                                                                                 |
+| `gitops-platform`  | The OpenShift Pipelines and Konflux operators, the Konflux instance, and the Argo CD Application for this repository |
+| `gitops-pipelines` | Shared Pipelines and Tasks, and the Konflux tenant configuration                                                     |
+| `gitops-apps`      | Desired state for each environment. Konflux releases commit new image references here                                |
+| App repositories   | Thin `.tekton/` PipelineRuns that reference a Pipeline here                                                          |
 
 ## Conventions
 
-- Use the `tekton.dev/v1` API for Tasks and Pipelines.
+- Use the `tekton.dev/v1` API for Pipelines and Tasks.
+- Start each shared Pipeline from a Konflux default pipeline, and reference catalog Tasks by bundle digest.
 - Resolve every dependency through <https://artifacts.exarep.com>. Pipelines sign in with the pipeline client, and tokens are read-only.
 - Build images from Red Hat Hardened Images and push them to Red Hat Quay at `images.exarep.com`.
+- Tag a release of this repository for every Pipeline change that app repositories should pick up.
 - Never commit secrets. Pipelines read credentials from Vault.
 - YAML files end in `.yaml`.
